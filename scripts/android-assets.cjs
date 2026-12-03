@@ -1,6 +1,8 @@
 const fs = require('node:fs');
 const root = 'android/app/build/generated/webAssets';
-const supplied = process.env.SHASHKI_API_URL;
+const publicOrigin = 'android/server-origin.txt';
+const supplied = process.env.SHASHKI_API_URL ||
+  (fs.existsSync(publicOrigin) ? fs.readFileSync(publicOrigin, 'utf8').trim() : '');
 const api = supplied ? new URL(supplied) : null;
 if (api && (api.protocol !== 'https:' || api.username || api.password || api.pathname !== '/' || api.search || api.hash)) {
   throw new Error('SHASHKI_API_URL must be an HTTPS origin');

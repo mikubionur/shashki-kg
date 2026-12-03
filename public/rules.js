@@ -1,4 +1,65 @@
-function initial(){return Array.from({length:64},(_,i)=>{let r=i>>3,c=i%8;return (r+c)%2?(r<3?-1:r>4?1:0):0})}
-function moves(b,side,forced=null){let cap=[],normal=[];for(let i=0;i<64;i++){if(Math.sign(b[i])!==side||(forced!==null&&i!==forced))continue;let r=i>>3,c=i%8,king=Math.abs(b[i])===2;for(let dr of [-1,1])for(let dc of [-1,1]){let enemy=null;for(let k=1;k<8;k++){let y=r+dr*k,x=c+dc*k;if(y<0||y>7||x<0||x>7)break;let j=y*8+x,v=b[j];if(v){if(Math.sign(v)===side||enemy!==null)break;enemy=j;if(!king&&k!==1)break;continue}if(enemy!==null){cap.push({from:i,to:j,enemy});if(!king)break}else{if(king||dr===-side)normal.push({from:i,to:j,enemy:null});if(!king)break}}}}return cap.length?cap:forced!==null?[]:normal}
-function play(g,from,to){let m=moves(g.board,g.turn,g.forced).find(m=>m.from===from&&m.to===to);if(!m)return null;let b=g.board.slice(),v=b[from];b[from]=0;b[to]=v;if(m.enemy!==null)b[m.enemy]=0;if(Math.abs(v)===1&&((g.turn===1&&to<8)||(g.turn===-1&&to>=56)))b[to]=g.turn*2;let quiet=m.enemy!==null||Math.abs(v)===1?0:(g.quiet||0)+1;if(m.enemy!==null&&moves(b,g.turn,to).length)return {board:b,turn:g.turn,forced:to,winner:null,quiet};let turn=-g.turn;return {board:b,turn,forced:null,winner:!moves(b,turn).length?g.turn:quiet>=80?0:null,quiet}}
-if(typeof module!=='undefined')module.exports={initial,moves,play};
+const directions = [[-1, -1], [-1, 1], [1, -1], [1, 1]];
+
+function initial() {
+  return Array.from({ length: 64 }, (_, i) => {
+    const row = i >> 3;
+    return (row + i % 8) % 2 ? (row < 3 ? -1 : row > 4 ? 1 : 0) : 0;
+  });
+}
+
+function moves(board, side, forced = null, captured = []) {
+  const captures = [];
+  const steps = [];
+  for (let from = 0; from < 64; from++) {
+    if (Math.sign(board[from]) !== side || (forced !== null && from !== forced)) continue;
+    const king = Math.abs(board[from]) === 2;
+    for (const [dr, dc] of directions) {
+      let enemy = null;
+      for (let distance = 1; distance <= (king ? 7 : 2); distance++) {
+        const row = (from >> 3) + dr * distance;
+        const col = from % 8 + dc * distance;
+        if (row < 0 || row > 7 || col < 0 || col > 7) break;
+        const to = row * 8 + col;
+        if (captured.includes(to)) break;
+        if (board[to]) {
+          if (Math.sign(board[to]) === side || enemy !== null) break;
+          enemy = to;
+        } else if (enemy !== null) {
+          captures.push({ from, to, enemy });
+          if (!king) break;
+        } else {
+          if (king || dr === -side) steps.push({ from, to, enemy: null });
+          if (!king) break;
+        }
+      }
+    }
+  }
+  return captures.length ? captures : forced !== null ? [] : steps;
+}
+
+function play(game, from, to) {
+  if (game.winner !== null) return null;
+  const taken = game.captured || [];
+  const step = moves(game.board, game.turn, game.forced, taken).find(m => m.from === from && m.to === to);
+  if (!step) return null;
+  const board = game.board.slice();
+  const piece = board[from];
+  const promotion = Math.abs(piece) === 1 && (game.turn === 1 ? to < 8 : to >= 56);
+  board[from] = 0;
+  board[to] = promotion ? game.turn * 2 : piece;
+  const capture = step.enemy !== null;
+  const captured = capture ? [...taken, step.enemy] : taken;
+  if (capture) board[step.enemy] = 0;
+  const quiet = capture || Math.abs(piece) === 1 ? 0 : (game.quiet || 0) + 1;
+  if (capture && moves(board, game.turn, to, captured).length) {
+    return { board, turn: game.turn, forced: to, winner: null, quiet, captured };
+  }
+  const turn = -game.turn;
+  const position = board.join(',') + ':' + turn;
+  const positions = { ...(capture || Math.abs(piece) === 1 ? {} : game.positions) };
+  positions[position] = (positions[position] || 0) + 1;
+  const winner = !moves(board, turn).length ? game.turn : positions[position] >= 3 ? 0 : null;
+  return { board, turn, forced: null, winner, quiet, captured: [], positions };
+}
+
+if (typeof module !== 'undefined') module.exports = { initial, moves, play };

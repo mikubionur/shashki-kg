@@ -1,0 +1,5 @@
+.git
+node_modules
+android
+*.env
+data.json

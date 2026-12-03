@@ -1,2 +1,124 @@
-<!doctype html><html lang="ky"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Шашки KG</title><style>*{box-sizing:border-box}body{margin:0;background:#111c19;color:#f7f4e9;font:16px system-ui}main{max-width:480px;margin:auto;padding:20px}h1{font-size:30px;margin:8px 0}small,p{color:#a9beb2}section{background:#20332b;border:1px solid #365346;border-radius:20px;padding:18px;margin:15px 0}input,button{font:inherit;border-radius:12px;padding:13px;border:0;width:100%;margin:5px 0}input{background:#11221b;color:white;border:1px solid #49695a}button{background:#d9b76d;color:#17231c;font-weight:750;cursor:pointer}button.secondary{background:#365346;color:white}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;text-align:center}.stats b{display:block;font-size:24px}.stats small{font-size:11px}.board{display:grid;grid-template-columns:repeat(8,1fr);border:5px solid #a18048;border-radius:8px;overflow:hidden}.sq{aspect-ratio:1;margin:0;padding:0;border-radius:0;display:grid;place-items:center;background:#e6d5b4}.dark{background:#51705b}.selected{box-shadow:inset 0 0 0 4px #ffdc77}.target:after{content:'';width:22%;aspect-ratio:1;background:#f8d777;border-radius:50%}.piece{width:77%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;border:3px double #927c57;box-shadow:0 3px 3px #0006;font-size:20px}.white{background:#fff0ce;color:#553c19}.black{background:#202523;color:#f5cc77;border-color:#617068}#err{color:#ffb7a7;min-height:20px;overflow-wrap:anywhere}.hide{display:none}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}code{font-size:19px;color:#f6d58f;overflow-wrap:anywhere}header{display:flex;justify-content:space-between;align-items:center}header button{width:auto}#friends p{margin:8px 0}</style><main><header><div><small>КЫРГЫЗЧА ОЮН</small><h1>♛ Шашки KG</h1></div><button id="logout" class="secondary hide" onclick="logout()">Чыгуу</button></header><div id="err" role="alert"></div><section id="auth"><h2>Кош келиңиз!</h2><input id="server" placeholder="HTTPS сервер дареги"><button class="secondary" onclick="setServer()">Серверди сактоо</button><input id="name" placeholder="Оюнчу аты" autocomplete="username"><input id="password" type="password" placeholder="Сырсөз (6+ белги)" autocomplete="current-password"><button onclick="auth('register')">Катталуу</button><button class="secondary" onclick="auth('login')">Кирүү</button><button class="secondary" onclick="localGame()">Интернетсиз ойноо · 2 оюнчу</button><button class="secondary" onclick="localGame(true)">Компьютерге каршы</button></section><div id="home" class="hide"><section><small>ЖЕКЕ ПРОФИЛЬ</small><h2 id="username"></h2><small>Оюнчу ID</small><p><code id="uid"></code></p><button class="secondary" onclick="copy(document.getElementById('uid').textContent)">ID көчүрүү</button><div class="stats" id="stats"></div></section><section><h2>Онлайн оюн</h2><button onclick="create()">Жаңы оюн түзүү</button><input id="joincode" placeholder="Оюндун коду" maxlength="6"><button class="secondary" onclick="join()">Код менен кошулуу</button><button class="secondary" onclick="localGame()">Интернетсиз · 2 оюнчу</button><button class="secondary" onclick="localGame(true)">Компьютерге каршы</button></section><section><h2>Достор</h2><input id="friendid" placeholder="Досуңуздун ID номери"><button onclick="friend()">Дос кошуу</button><div id="friends"></div></section></div><section id="game" class="hide"><div class="row"><h2>Оюн</h2><button class="secondary" onclick="leave()">Артка</button></div><div id="room"></div><p id="status"></p><div class="board" id="board"></div><p>Ташты, андан соң бара турган клетканы басыңыз.</p><button id="resign" class="secondary" onclick="resign()">Жеңилүүнү кабыл алуу</button><button id="restart" class="secondary hide" onclick="localGame(ai)">Кайра ойноо</button></section></main><script src="rules.js"></script><script>
-const $=id=>document.getElementById(id);let base=localStorage.getItem('server')||'',token=localStorage.getItem('token'),user,g,local=false,ai=false,sel=null,timer,busy=false,epoch=0;$('server').value=base;if(location.protocol!=='file:')$('server').placeholder='Учурдагы сервер колдонулат';function setServer(){let s=$('server').value.trim().replace(/\/$/,'');if(!/^https:\/\/[^\s]+$/.test(s))return error('HTTPS дарегин жазыңыз');base=s;localStorage.setItem('server',s);error('Сакталды')}function show(id,yes){$(id).classList.toggle('hide',!yes)}function error(e){$('err').textContent=e?.message||e||''}async function api(a,b){if(location.protocol==='file:'&&!base)throw Error('Онлайн сервердин HTTPS дареги керек');let r=await fetch(base+'/api/'+a,{method:b===undefined?'GET':'POST',headers:{'Content-Type':'application/json',Authorization:token||''},body:b===undefined?undefined:JSON.stringify(b)});let j=await r.json();if(!r.ok)throw Error(j.error||'Туташуу катасы');return j}async function auth(a){try{error('');let r=await api(a,{name:$('name').value,password:$('password').value});token=r.token;localStorage.setItem('token',token);user=r.user;home()}catch(e){error(e)}}function home(){show('auth',!user);show('home',!!user);show('logout',!!user);show('game',false);if(!user)return;$('username').textContent=user.name;$('uid').textContent=user.id;$('stats').replaceChildren(...[['Оюн',user.played],['Жеңиш',user.wins],['Жеңилүү',user.losses],['Тең',user.draws]].map(([k,v])=>{let d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');b.textContent=v;s.textContent=k;d.append(b,s);return d}));$('friends').replaceChildren(...user.friends.map(f=>{let p=document.createElement('p');p.textContent=f.name+' · '+f.id;return p}));}function logout(){epoch++;clearInterval(timer);g=null;token=null;user=null;localStorage.removeItem('token');home()}async function friend(){try{user=await api('friend',{id:$('friendid').value.trim()});home();error('')}catch(e){error(e)}}async function create(){try{start(await api('create',{}),false)}catch(e){error(e)}}async function join(){try{start(await api('join',{code:$('joincode').value.trim()}),false)}catch(e){error(e)}}function localGame(bot=false){start({board:initial(),turn:1,forced:null,winner:null,quiet:0},true,bot)}function start(game,offline,bot=false){clearInterval(timer);epoch++;g=game;local=offline;ai=bot;sel=null;error('');show('auth',false);show('home',false);show('game',true);show('resign',!local);show('restart',local);$('room').replaceChildren();if(!local){let c=document.createElement('code');c.textContent='Код: '+g.code;let b=document.createElement('button');b.textContent='Кодду көчүрүү';b.className='secondary';b.onclick=()=>copy(g.code);$('room').append(c,b);timer=setInterval(poll,1200);poll()}render()}async function poll(){let e=epoch;if(busy||!g||local)return;try{let n=await api('state?code='+g.code);if(e!==epoch||busy)return;if(JSON.stringify(n.board)!==JSON.stringify(g.board))sel=null;g=n;render()}catch(err){error(err)}}function render(){let side=local?g.turn:g.players.indexOf(user.id)===0?1:-1;let active=g.winner===null&&(local?(!ai||g.turn===1):g.players.length===2&&side===g.turn);let ms=active?moves(g.board,g.turn,g.forced):[];if(g.forced!==null&&active)sel=g.forced;$('status').textContent=g.winner!==null?(g.winner===0?'Тең чыгуу':local?(g.winner===1?'Ак':'Кара')+' жеңди!':g.winner===side?'Сиз жеңдиңиз!':'Сиз жеңилдиңиз'):!local&&g.players.length<2?'Досуңузду күтүү…':local?(g.turn===1?'Ак':'Кара')+' таштын кезеги':active?'Сиздин кезегиңиз':'Каршылаштын кезеги';let board=$('board');board.replaceChildren();for(let j=0;j<64;j++){let i=!local&&side===-1?63-j:j;let b=document.createElement('button');b.className='sq '+(((i>>3)+i%8)%2?'dark':'')+(sel===i?' selected':'')+(ms.some(m=>m.from===sel&&m.to===i)?' target':'');b.setAttribute('aria-label','Клетка '+(i+1));if(g.board[i]){let p=document.createElement('span');p.className='piece '+(g.board[i]>0?'white':'black');p.textContent=Math.abs(g.board[i])===2?'♛':'';b.append(p)}b.onclick=()=>clickSquare(i,ms);board.append(b)}}function botMove(){let e=epoch;setTimeout(()=>{if(e!==epoch||!g||!ai||g.turn!==-1||g.winner!==null)return;let ms=moves(g.board,-1,g.forced),m=ms[Math.floor(Math.random()*ms.length)];if(!m)return;Object.assign(g,play(g,m.from,m.to));render();if(g.turn===-1&&g.winner===null)botMove()},450)}async function clickSquare(i,ms){if(busy)return;if(ms.some(m=>m.from===i)){sel=i;render();return}if(!ms.some(m=>m.from===sel&&m.to===i))return;busy=true;let e=epoch;try{if(local)Object.assign(g,play(g,sel,i));else{let n=await api('move',{code:g.code,from:sel,to:i});if(e!==epoch)return;g=n}sel=null;render();if(ai&&g.turn===-1&&g.winner===null)botMove()}catch(e){error(e)}finally{busy=false}}async function resign(){if(!g||local||g.winner!==null||!confirm('Оюнду багынып бүтүрөсүзбү?'))return;try{g=await api('resign',{code:g.code});render()}catch(e){error(e)}}async function leave(){epoch++;clearInterval(timer);g=null;if(user)try{user=await api('me')}catch(e){error(e)}home()}async function copy(s){try{await navigator.clipboard.writeText(s);error('Көчүрүлдү')}catch{prompt('Көчүрүп алыңыз:',s)}}if(token)api('me').then(u=>{user=u;home()}).catch(()=>{token=null;localStorage.removeItem('token');home()});</script></html>
+<!doctype html><html lang="ky"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Шашки KG</title><style>*{box-sizing:border-box}body{margin:0;background:#111c19;color:#f7f4e9;font:16px system-ui}main{max-width:480px;margin:auto;padding:20px}h1{font-size:30px;margin:8px 0}small,p{color:#a9beb2}section{background:#20332b;border:1px solid #365346;border-radius:20px;padding:18px;margin:15px 0}input,button{font:inherit;border-radius:12px;padding:13px;border:0;width:100%;margin:5px 0}input{background:#11221b;color:white;border:1px solid #49695a}button{background:#d9b76d;color:#17231c;font-weight:750;cursor:pointer}button:disabled{opacity:.55}select{font:inherit;background:#11221b;color:white;padding:6px;border:1px solid #49695a;border-radius:6px}#clocks{font-size:18px;font-variant-numeric:tabular-nums;padding:8px 0}button.secondary{background:#365346;color:white}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;text-align:center}.stats b{display:block;font-size:24px}.stats small{font-size:11px}.board{display:grid;grid-template-columns:repeat(8,1fr);border:5px solid #a18048;border-radius:8px;overflow:hidden}.sq{aspect-ratio:1;margin:0;padding:0;border-radius:0;display:grid;place-items:center;background:#e6d5b4}.dark{background:#51705b}.selected{box-shadow:inset 0 0 0 4px #ffdc77}.target:after{content:'';width:22%;aspect-ratio:1;background:#f8d777;border-radius:50%}.piece{width:77%;aspect-ratio:1;border-radius:50%;display:grid;place-items:center;border:3px double #927c57;box-shadow:0 3px 3px #0006;font-size:20px}.white{background:#fff0ce;color:#553c19}.black{background:#202523;color:#f5cc77;border-color:#617068}#err{color:#ffb7a7;min-height:20px;overflow-wrap:anywhere}.hide{display:none}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}code{font-size:19px;color:#f6d58f;overflow-wrap:anywhere}header{display:flex;justify-content:space-between;align-items:center}header button{width:auto}#friends p{margin:8px 0}</style><main><header><div><small>КЫРГЫЗЧА ОЮН</small><h1>♛ Шашки KG</h1></div><button id="logout" class="secondary hide" onclick="logout()">Чыгуу</button></header><div id="err" role="alert"></div><section id="auth"><h2>Кош келиңиз!</h2><p id="offlineNotice" class="hide">Бул чыгарылышта интернетсиз ойной аласыз.</p><input id="email" type="email" placeholder="Электрондук почта" autocomplete="email"><div id="onlineForm"><input id="name" placeholder="Оюнчу аты" autocomplete="username"><input id="password" type="password" placeholder="Сырсөз (8+ белги)" autocomplete="current-password"><input id="confirmPassword" type="password" placeholder="Катталуу үчүн сырсөздү кайталаңыз" autocomplete="new-password"><button onclick="auth('register')">Катталуу</button><button class="secondary" onclick="auth('login')">Кирүү</button></div><button class="secondary" onclick="localGame()">Интернетсиз ойноо · 2 оюнчу</button><button class="secondary" onclick="localGame(true)">Компьютерге каршы</button></section><div id="home" class="hide"><section><small>ЖЕКЕ ПРОФИЛЬ</small><h2 id="username"></h2><small>Оюнчу ID</small><p><code id="uid"></code></p><button class="secondary" onclick="copy(document.getElementById('uid').textContent)">ID көчүрүү</button><div class="stats" id="stats"></div></section><section><h2>Онлайн оюн</h2><label>Ар бир оюнчуга берилген убакыт <select id="minutes"><option value="0">Чектөөсүз</option><option value="1">1 мүнөт</option><option value="3">3 мүнөт</option><option value="5">5 мүнөт</option><option value="10">10 мүнөт</option><option value="15">15 мүнөт</option><option value="30">30 мүнөт</option></select></label><button onclick="create()">Жаңы оюн түзүү</button><input id="joincode" placeholder="Оюндун коду" maxlength="6"><button class="secondary" onclick="join()">Код менен кошулуу</button><button class="secondary" onclick="localGame()">Интернетсиз · 2 оюнчу</button><button class="secondary" onclick="localGame(true)">Компьютерге каршы</button></section><section><h2>Достор</h2><button class="secondary" onclick="reloadProfile()">Тизмени жаңыртуу</button><div id="requests"></div><input id="friendid" placeholder="Досуңуздун ID номери"><button onclick="friend()">Дос кошуу</button><div id="friends"></div></section></div><section id="game" class="hide"><div class="row"><h2>Оюн</h2><button class="secondary" onclick="leave()">Артка</button></div><div id="room"></div><label id="difficultyLabel" class="hide">Кыйынчылык <select id="difficulty"><option value="1">Абдан жеңил</option><option value="2">Жеңил</option><option value="3" selected>Орточо</option><option value="4">Кыйын</option><option value="5">Профессионал</option></select></label><button id="continueLocal" class="secondary hide" onclick="resumeLocal()">Сакталган оюнду улантуу</button><button id="undo" class="secondary hide" onclick="undoLocal()">Жүрүштү кайтаруу</button><p id="status"></p><div id="clocks" class="hide"></div><button id="draw" class="secondary hide" onclick="offerDraw()">Тең чыгууну сунуштоо</button><div class="board" id="board"></div><p>Ташты, андан соң бара турган клетканы басыңыз.</p><button id="resign" class="secondary" onclick="resign()">Жеңилүүнү кабыл алуу</button><button id="restart" class="secondary hide" onclick="localGame(ai)">Кайра ойноо</button></section></main><script src="rules.js"></script><script src="/socket.io/socket.io.js"></script><script>
+const $=id=>document.getElementById(id);const android = location.hostname === 'shashki.local';
+const base = android ? '__SHASHKI_API_URL__' : '';
+let token = null, refresh = localStorage.getItem('refresh'), renewal, socket;
+let user,g,local=false,ai=false,sel=null,timer,busy=false,epoch=0,worker,history=[];
+function resetSession(value) {
+  token = value?.token ?? null;
+  refresh = value?.refresh ?? null;
+  if (refresh) localStorage.setItem('refresh', refresh);
+  else localStorage.removeItem('refresh');
+  if (socket) socket.disconnect();
+  if (!token || typeof io !== 'function') return;
+  socket = io(base || location.origin, { auth: { token }, transports: ['websocket'] });
+  socket.on('game-changed', code => { if (g?.code === code) void poll(); });
+  socket.on('connect', () => void poll());
+}
+function show(id,yes){$(id).classList.toggle('hide',!yes)}
+function error(e){$('err').textContent=e?.message||e||''}
+show('offlineNotice', android && !base);
+show('onlineForm', !android || !!base);
+show('email', !android || !!base);
+async function request(a,b) {
+  if(android && !base) throw Error('Онлайн сервер туташтырылган эмес');
+  return fetch(base+'/api/'+a, {
+    method:b===undefined?'GET':'POST',
+    headers:{'Content-Type':'application/json',Authorization:token?'Bearer '+token:''},
+    body:b===undefined?undefined:JSON.stringify(b),
+    signal:AbortSignal.timeout(12000)
+  });
+}
+async function api(a,b){
+  let r=await request(a,b);
+  if(r.status===401 && refresh && !['login','register','logout'].includes(a)){
+    if(!renewal) renewal=(async()=>{
+      const renewalResponse=await request('refresh',{refresh});
+      if(renewalResponse.status===401) resetSession(null);
+      if(renewalResponse.ok) resetSession(await renewalResponse.json());
+    })().finally(()=>renewal=null);
+    await renewal;
+    if(token)r=await request(a,b);
+  }
+  const j=await r.json();
+  if(!r.ok){const e=Error(j.error||'Туташуу катасы');e.status=r.status;throw e}
+  return j;
+}
+async function auth(a){try{error('');if(a==='register'&&$('password').value!==$('confirmPassword').value)throw Error('Сырсөздөр дал келген жок');let r=await api(a,{name:$('name').value,email:$('email').value,password:$('password').value});resetSession(r);user=r.user;await enterHome()}catch(e){error(e)}}async function enterHome() {
+  home();
+  if(user?.activeCode) start(await api('state?code='+user.activeCode),false);
+}
+async function reloadProfile(){try{user=await api('me');home();error('')}catch(e){error(e)}}
+async function respond(id,accept){try{user=await api('friend-response',{id,accept});home();error('')}catch(e){error(e)}}
+function home(){show('auth',!user);show('home',!!user);show('logout',!!user);show('game',false);if(!user)return;
+$('requests').replaceChildren(...user.requests.map(request=>{
+  const line=document.createElement('div');line.textContent=request.name;
+  for(const [label,accept] of [['Кабыл алуу',true],['Четке кагуу',false]]){
+    const button=document.createElement('button');button.textContent=label;
+    button.onclick=()=>respond(request.id,accept);line.append(button);
+  }
+  return line;
+}));$('username').textContent=user.name;$('uid').textContent=user.id;$('stats').replaceChildren(...[['Оюн',user.played],['Жеңиш',user.wins],['Жеңилүү',user.losses],['Тең',user.draws]].map(([k,v])=>{let d=document.createElement('div'),b=document.createElement('b'),s=document.createElement('small');b.textContent=v;s.textContent=k;d.append(b,s);return d}));$('friends').replaceChildren(...user.friends.map(f=>{let p=document.createElement('p');p.textContent=f.name+' · '+f.id;return p}));}function logout(){epoch++;clearInterval(timer);worker?.terminate();g=null;void request('logout',{refresh}).catch(()=>{});resetSession(null);user=null;home()}async function friend(){try{user=await api('friend',{id:$('friendid').value.trim()});home();error('Достук өтүнүчү жөнөтүлдү')}catch(e){error(e)}}async function create(){try{start(await api('create',{minutes:Number($('minutes').value)}),false)}catch(e){error(e)}}async function join(){try{start(await api('join',{code:$('joincode').value.trim()}),false)}catch(e){error(e)}}function localGame(bot=false){history=[];start({board:initial(),turn:1,forced:null,winner:null,quiet:0},true,bot)}function start(game,offline,bot=false){clearInterval(timer);worker?.terminate();worker=null;epoch++;g=game;local=offline;ai=bot;sel=null;error('');show('auth',false);show('home',false);show('game',true);show('resign',!local);show('difficultyLabel',local&&ai);show('undo',local&&!ai);
+show('continueLocal',local&&!!localStorage.getItem('offline-game'));show('restart',local);$('room').replaceChildren();if(!local){let c=document.createElement('code');c.textContent='Код: '+g.code;let b=document.createElement('button');b.textContent='Кодду көчүрүү';b.className='secondary';b.onclick=()=>copy(g.code);
+let share=document.createElement('button');
+share.className='secondary';share.textContent='Кодду бөлүшүү';
+share.onclick=async()=>{
+  const text='Shashki KG — оюн коду: '+g.code;
+  try{
+    if(window.AndroidShare)window.AndroidShare.code(g.code);
+    else if(navigator.share)await navigator.share({text});
+    else await copy(text);
+  }catch(e){if(e.name!=='AbortError')error(e)}
+};
+$('room').append(c,b,share);timer=setInterval(poll,5000);poll()}render();if(local&&ai&&g.turn===-1)botMove()}async function poll(){let e=epoch;if(busy||!g||local)return;try{let n=await api('state?code='+g.code);if(e!==epoch||busy||n.version<g.version)return;error('');if(n.version===g.version){serverOffset=n.serverNow-Date.now();return;}sel=null;g=n;render()}catch(err){error(err)}}let serverOffset=0;
+function syncClocks(){
+  const showClocks=!!g?.clocks && !local;
+  show('clocks',showClocks);
+  if(!showClocks)return;
+  const remaining=g.clocks.map((ms,index)=>{
+    const active=g.clockStart!==undefined&&index===(g.turn===1?0:1);
+    const seconds=Math.max(0,Math.ceil((ms-(active?Date.now()+serverOffset-g.clockStart:0))/1000));
+    return Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+  });
+  $('clocks').textContent='Ак '+remaining[0]+'  ·  Кара '+remaining[1];
+}
+setInterval(syncClocks,250);
+async function offerDraw(){
+  try{g=await api('draw',{code:g.code});render()}catch(e){error(e)}
+}
+function render(){
+if(g.serverNow!==undefined)serverOffset=g.serverNow-Date.now();
+syncClocks();
+show('draw',!local&&g.players.length===2&&g.winner===null);
+$('draw').disabled=g.drawBy===user?.id&&!!g.drawBy;
+$('draw').textContent=g.drawBy===user?.id&&g.drawBy?'Сунуш жөнөтүлдү':g.drawBy?'Тең чыгууга макул болуу':'Тең чыгууну сунуштоо';
+let side=local?g.turn:g.players.indexOf(user.id)===0?1:-1;let active=g.winner===null&&(local?(!ai||g.turn===1):g.players.length===2&&side===g.turn);let ms=active?moves(g.board,g.turn,g.forced,g.captured):[];if(g.forced!==null&&active)sel=g.forced;$('status').textContent=g.winner!==null?(g.winner===0?'Тең чыгуу':local?(g.winner===1?'Ак':'Кара')+' жеңди!':g.winner===side?'Сиз жеңдиңиз!':'Сиз жеңилдиңиз'):!local&&g.players.length<2?'Досуңузду күтүү…':local?(g.turn===1?'Ак':'Кара')+' таштын кезеги':active?'Сиздин кезегиңиз':'Каршылаштын кезеги';let board=$('board');board.replaceChildren();for(let j=0;j<64;j++){let i=!local&&side===-1?63-j:j;let b=document.createElement('button');b.className='sq '+(((i>>3)+i%8)%2?'dark':'')+(sel===i?' selected':'')+(ms.some(m=>m.from===sel&&m.to===i)?' target':'');b.setAttribute('aria-label','Клетка '+(i+1));if(g.board[i]){let p=document.createElement('span');p.className='piece '+(g.board[i]>0?'white':'black');p.textContent=Math.abs(g.board[i])===2?'♛':'';b.append(p)}b.onclick=()=>clickSquare(i,ms);board.append(b)}}function saveLocal(){
+  localStorage.setItem('offline-game',JSON.stringify({game:g,bot:ai,history}));
+  show('continueLocal',false);
+}
+function resumeLocal(){
+  try{
+    const saved=JSON.parse(localStorage.getItem('offline-game'));
+    history=saved.history||[];
+    start(saved.game,true,saved.bot);
+    show('continueLocal',false);
+  }catch(e){error(e)}
+}
+function undoLocal(){
+  if(!local||ai||!history.length)return;
+  g=history.pop();sel=null;render();saveLocal();
+}
+function botMove(){
+  worker?.terminate();
+  worker=new Worker('bot.js');
+  const generation=epoch;
+  worker.onmessage=({data:move})=>{
+    if(generation!==epoch||!move)return;
+    Object.assign(g,play(g,move.from,move.to));
+    render();saveLocal();
+    if(g.turn===-1&&g.winner===null)botMove();
+  };
+  worker.onerror=()=>error('Компьютердин жүрүшүн эсептөөдө ката чыкты');
+  worker.postMessage({game:g,depth:Number($('difficulty').value)});
+}
+async function clickSquare(i,ms){if(busy)return;if(ms.some(m=>m.from===i)){sel=i;render();return}if(!ms.some(m=>m.from===sel&&m.to===i))return;busy=true;let e=epoch;try{if(local){if(!ai&&g.forced===null)history.push(structuredClone(g));Object.assign(g,play(g,sel,i));saveLocal();}else{let n=await api('move',{code:g.code,from:sel,to:i,version:g.version});if(e!==epoch)return;g=n}sel=null;render();if(ai&&g.turn===-1&&g.winner===null)botMove()}catch(e){error(e)}finally{busy=false}}async function resign(){if(!g||local||g.winner!==null||!confirm('Оюнду багынып бүтүрөсүзбү?'))return;try{g=await api('resign',{code:g.code});render()}catch(e){error(e)}}async function leave(){epoch++;clearInterval(timer);worker?.terminate();g=null;if(user)try{user=await api('me')}catch(e){error(e)}home()}async function copy(s){try{await navigator.clipboard.writeText(s);error('Көчүрүлдү')}catch{prompt('Көчүрүп алыңыз:',s)}}if(refresh)api('me').then(u=>{user=u;return enterHome()}).catch(e=>{error(e);home()});
+</script></html>

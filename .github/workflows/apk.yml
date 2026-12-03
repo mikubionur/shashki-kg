@@ -1,32 +1,71 @@
 name: Android APK
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [main, online-mvp]
+    tags: ['v*']
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      SHASHKI_API_URL: ${{ vars.SHASHKI_API_URL }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm run check && npm test
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install Android SDK packages
-        run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
-          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle -p android assembleDebug
+      - name: Configure signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            {
+              echo "ANDROID_KEYSTORE=$RUNNER_TEMP/upload.jks"
+              echo "ANDROID_STORE_PASSWORD=$ANDROID_STORE_PASSWORD"
+              echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+              echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          fi
+      - name: Build and verify
+        run: |
+          mkdir dist
+          if [ -n "$ANDROID_KEYSTORE" ]; then
+            gradle -p android assembleRelease bundleRelease
+            cp android/app/build/outputs/apk/release/app-release.apk dist/Shashki-KG.apk
+            cp android/app/build/outputs/bundle/release/app-release.aab dist/Shashki-KG.aab
+          else
+            gradle -p android assembleDebug
+            cp android/app/build/outputs/apk/debug/app-debug.apk dist/Shashki-KG.apk
+          fi
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify dist/Shashki-KG.apk
       - uses: actions/upload-artifact@v4
         with:
           name: Shashki-KG
-          path: android/app/build/outputs/apk/debug/*.apk
-      - run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk Shashki-KG.apk
-          gh release view v1.0 >/dev/null 2>&1 || gh release create v1.0 --title "Shashki KG" --notes "Android debug build"
-          gh release upload v1.0 Shashki-KG.apk --clobber
+          path: dist/
+      - name: Publish tagged release
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          test -n "$SHASHKI_API_URL"
+          test -n "$ANDROID_KEYSTORE"
+          gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "Shashki KG $GITHUB_REF_NAME" --generate-notes

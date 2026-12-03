@@ -1,1 +1,24 @@
-{"name":"shashki-kg","version":"1.0.0","scripts":{"start":"node server.js"},"engines":{"node":">=18"}}
+{
+  "name": "shashki-kg",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "tsx server.ts",
+    "check": "tsc --noEmit",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "jose": "^6.2.19",
+    "pg": "^8.23.1",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
+    "tsx": "^4.23.15"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.0.2"
+  }
+}

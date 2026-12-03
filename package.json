@@ -2,7 +2,7 @@
   "name": "shashki-kg",
   "version": "1.0.0",
   "scripts": {
-    "start": "tsx server.ts",
+    "start": "node --import tsx server.ts",
     "check": "tsc --noEmit",
     "test": "node --test"
   },
